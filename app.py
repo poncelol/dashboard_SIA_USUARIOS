@@ -206,8 +206,7 @@ details.kpi-det .v { font-size: 3rem; }
 details.kpi-det .kpi { gap: 12px; padding: 18px 16px; }
 details.kpi-det .ico { width: 50px; height: 50px; background: var(--c); color: var(--ci); }
 details.kpi-det .pista { font-size: .78rem; color: var(--acento); font-weight: 500; margin-top: 4px; }
-details.kpi-det.m-card, .hz.m-card { border: 1.5px solid var(--c) !important; }
-.hz.m-card { border-left-width: 5px !important; }
+details.kpi-det.m-card { border: 1.5px solid var(--c) !important; }
 details.kpi-det .nombres { margin: 0 20px 16px 20px; border-top: 1px solid var(--linea); }
 details.kpi-det .s { font-size: .95rem; }
 details.kpi-det .nombres li.vacio { color: var(--tenue); font-style: italic; border-bottom: none; }
@@ -352,13 +351,6 @@ div[class*="st-key-leyclic_"] button { opacity: 0; cursor: pointer; }
   background: var(--acento); color: #fff; font-size: .72rem; font-weight: 700; flex-shrink: 0;
   box-shadow: 0 0 0 2px var(--card), 0 0 0 3.5px var(--acento); }
 
-/* Lectura rápida */
-.hallazgos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-.hz { display: flex; gap: 12px; align-items: flex-start; padding: 16px; font-size: .86rem; color: var(--texto2);
-  border-left: 4px solid var(--c); }
-.hz .ico { width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center;
-  color: var(--ci, #fff); background: var(--c); }
-.hz b { color: var(--texto); font-weight: 600; }
 
 /* Panel de filtros: Unidad Operativa + Rol del SIA */
 .st-key-f_estado_box [data-testid="stWidgetLabel"] p { font-size: .75rem !important; font-weight: 600 !important;
@@ -392,7 +384,6 @@ div[class*="st-key-sel_bar"] button * { color: inherit !important; }
 }
 @media (max-width: 1100px) {
   .banner { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-  .hallazgos { grid-template-columns: repeat(2, 1fr); }
   .kpis { grid-template-columns: repeat(2, 1fr); gap: 16px; }
 }
 @media (max-width: 900px) {
@@ -413,7 +404,6 @@ div[class*="st-key-sel_bar"] button * { color: inherit !important; }
   details.kpi-det .v { font-size: 2.6rem; }
   .buscador { margin: 10px 14px 4px 14px; }
   .seccion h2 { font-size: 1.15rem !important; }
-  .hallazgos { grid-template-columns: 1fr; }
   .kpis { gap: 12px; }
   .kpi { padding: 14px; gap: 10px; }
   .kpi .ico { width: 32px; height: 32px; }
@@ -835,7 +825,7 @@ if datos.empty:
 
 hoy = pd.Timestamp(ahora().date())
 
-SECCIONES = {"resumen": "Lectura rápida", "filtro": "Usuarios por unidad operativa y rol",
+SECCIONES = {"filtro": "Usuarios por unidad operativa y rol",
              "listado": "Listado completo", "graficas": "Roles y unidades operativas", "altas": "Altas de usuarios"}
 
 
@@ -878,38 +868,8 @@ banner([
 ])
 st.html(BUSCADOR_JS, unsafe_allow_javascript=True)
 
-# ──────────────────────────────────────────────────────────────
-# LECTURA RÁPIDA
-# ──────────────────────────────────────────────────────────────
-uo_act = activos["UO"].value_counts()
-rol_act = activos["ROL"].value_counts()
-uo_tot = datos.groupby("UO").agg(t=("ID", "size"), a=("ESTADO", lambda s: (s == "Activo").sum()))
-sin_activos = uo_tot[uo_tot["a"] == 0].index.tolist()
-fuera_oc = uo_act.drop("OFICINAS CENTRALES", errors="ignore")
-ultima = datos["ALTA"].max()
-
-hallazgos = [
-    (P7420, "activo", f"Solo <b>{len(activos):,}</b> de <b>{len(datos):,}</b> cuentas están activas "
-                      f"(<b>{len(activos) / len(datos):.0%}</b>)."),
-    (P626, "rol", f"El rol con más usuarios activos es <b>{escape(rol_act.index[0])}</b>, con <b>{rol_act.iloc[0]:,}</b>."
-     if len(rol_act) else "No hay usuarios activos."),
-    (P1255, "unidad", f"Fuera de Oficinas Centrales, <b>{escape(fuera_oc.index[0])}</b> es la unidad con más usuarios "
-                      f"activos: <b>{fuera_oc.iloc[0]:,}</b>." if len(fuera_oc) else "Solo Oficinas Centrales tiene activos."),
-    (P627, "alerta", f"<b>{len(sin_activos):,}</b> unidades operativas no tienen ningún usuario activo"
-                     + (f": <b>{escape(', '.join(sin_activos[:4]))}</b>{'…' if len(sin_activos) > 4 else ''}."
-                        if sin_activos else ".")),
-    (P1255_60, "region", f"La sucursal con más usuarios activos es <b>{escape(activos['SUCURSAL'].value_counts().index[0])}</b>."
-     if len(activos) else "Sin sucursales con activos."),
-    (P7421, "calendario", f"El alta más reciente es del <b>{fecha_larga(ultima)}</b>; este año se dieron de alta "
-                          f"<b>{(datos['ALTA'].dt.year == hoy.year).sum():,}</b> usuarios."
-     if pd.notna(ultima) else "Sin fechas de alta."),
-]
 md('<nav class="indice">' + "".join(f'<a href="#{k}"><span>{i}</span>{v}</a>'
                                     for i, (k, v) in enumerate(SECCIONES.items(), start=1)) + "</nav>")
-seccion("resumen", "Lo más importante de las cuentas del SIA de un vistazo.")
-md('<div class="hallazgos">' + "".join(
-    f'<div class="m-card hz" style="--c:{c};--ci:{P627 if c in CLAROS else "#fff"}"><div class="ico">{svg(i, 17)}</div>'
-    f'<div>{t}</div></div>' for c, i, t in hallazgos) + "</div>")
 
 # ──────────────────────────────────────────────────────────────
 # FILTRO COMBINADO: UNIDAD OPERATIVA + ROL DEL SIA (+ estado) en un mismo apartado
@@ -933,7 +893,7 @@ def limpiar_filtros():
 
 
 # Unidad operativa y rol ya no tienen campo propio (se confundían con «Separar por» del listado); solo se
-# eligen con un clic en las gráficas de la sección 4 y se quitan con «Quitar filtros».
+# eligen con un clic en las gráficas de la sección 3 y se quitan con «Quitar filtros».
 with st.container(key="f_estado_box", width=420):
     st.segmented_control("Estado de la cuenta", ESTADOS, key="f_estado", width="stretch")
 
@@ -992,7 +952,7 @@ else:
 # ──────────────────────────────────────────────────────────────
 # LISTADO COMPLETO: todas las columnas del Excel para la selección, con búsqueda, orden y descarga
 # ──────────────────────────────────────────────────────────────
-seccion("listado", "Todos los datos de cada usuario según el estado elegido en la sección 2 · ordena con un clic en "
+seccion("listado", "Todos los datos de cada usuario según el estado elegido en la sección 1 · ordena con un clic en "
         "el encabezado, busca con la lupa de la tabla y descárgalo en Excel o CSV.")
 completo = sel.sort_values(["UO", "ROL", "NOMBRE"])[[c for c in LISTADO if c in sel]].rename(columns=LISTADO)
 with tarjeta("Listado completo de usuarios", "completo",
