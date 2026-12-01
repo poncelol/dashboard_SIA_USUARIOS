@@ -15,6 +15,7 @@ encabezados se busca sola. Diseño estilo Mosaic con la paleta institucional.
 """
 import base64
 import io
+import unicodedata
 from contextlib import contextmanager
 from datetime import datetime
 from html import escape
@@ -456,9 +457,16 @@ RENOMBRAR = {
     "SITUACIÓN (LISTADO)": "SIT_LISTADO", "SITUACIÓN (CUENTA)": "CUENTA", "PERFIL ASIGNADO": "ROL",
     "ÁREA": "AREA", "PUESTO SIA": "PUESTO", "PUESTO EN RH": "PUESTO_RH", "ALCANCE": "ALCANCE",
     "MODO DE ACCESO": "MODO", "FECHA DE ALTA": "ALTA", "FECHA DE BAJA": "BAJA",
+    "R.F.C.": "RFC", "RFC": "RFC", "PODER NOTARIAL": "PODER",
 }
 TEXTO = ["SUCURSAL", "UO", "ID", "NOMBRE", "SIT_LISTADO", "CUENTA", "ROL", "AREA", "PUESTO", "PUESTO_RH",
-         "ALCANCE", "MODO"]
+         "ALCANCE", "MODO", "RFC", "PODER"]
+# Columnas del listado completo, con el nombre que tienen en el Excel
+LISTADO = {"ID": "ID Usuario", "NOMBRE": "Nombre", "ESTADO": "Estado", "UO": "Unidad Operativa",
+           "SUCURSAL": "Sucursal", "ROL": "Rol del SIA (perfil asignado)", "SIT_LISTADO": "Situación (listado)",
+           "CUENTA": "Situación (cuenta)", "AREA": "Área", "PUESTO": "Puesto SIA", "PUESTO_RH": "Puesto en RH",
+           "ALCANCE": "Alcance", "MODO": "Modo de acceso", "RFC": "R.F.C.", "ALTA": "Fecha de Alta",
+           "BAJA": "Fecha de Baja", "PODER": "Poder Notarial"}
 
 
 @st.cache_data(show_spinner="Preparando el tablero…")
@@ -814,7 +822,7 @@ if datos.empty:
 hoy = pd.Timestamp(ahora().date())
 
 SECCIONES = {"resumen": "Lectura rápida", "filtro": "Usuarios por unidad operativa y rol",
-             "graficas": "Roles y unidades operativas", "altas": "Altas de usuarios"}
+             "listado": "Listado completo", "graficas": "Roles y unidades operativas", "altas": "Altas de usuarios"}
 
 
 def seccion(ancla, sub):
@@ -967,6 +975,46 @@ else:
                  for r in renglones]
         tabla(["Usuario", "Unidad operativa", "Rol del SIA", "Puesto · Área", "Estado", "Alta"], filas,
               centradas=(4, 5), alto=520, buscar="Buscar nombre, ID, puesto, área…")
+
+# ──────────────────────────────────────────────────────────────
+# LISTADO COMPLETO: todas las columnas del Excel para la selección, con búsqueda, orden y descarga
+# ──────────────────────────────────────────────────────────────
+seccion("listado", "Todos los datos de cada usuario que cumple los filtros de la sección 2 · ordena con un clic en "
+        "el encabezado, busca con la lupa de la tabla y descárgalo en Excel o CSV.")
+completo = sel.sort_values(["UO", "ROL", "NOMBRE"])[[c for c in LISTADO if c in sel]].rename(columns=LISTADO)
+with tarjeta("Listado completo de usuarios", "completo",
+             f"{', '.join(f_uo) if f_uo else 'Todas las unidades operativas'} · "
+             f"{', '.join(f_rol) if f_rol else 'todos los roles'} · {f_estado.lower()}",
+             extra=[f"{len(completo):,} usuarios", f"{len(completo.columns)} columnas"]):
+    texto_busca = st.text_input("Buscar en el listado", placeholder="Nombre, ID, RFC, área, puesto…",
+                                key="busca_completo", label_visibility="collapsed")
+    vista = completo
+    if completo.empty:
+        md('<div class="lb-mas">Con estos filtros no hay usuarios.</div>')
+    elif texto_busca.strip():
+        def norm(t):
+            return unicodedata.normalize("NFD", str(t)).encode("ascii", "ignore").decode("ascii").lower()
+
+        palabras = norm(texto_busca).split()
+        textos = [norm(" ".join("" if pd.isna(v) else str(v) for v in fila))
+                  for fila in completo.itertuples(index=False)]
+        vista = completo[[all(p in t for p in palabras) for t in textos]]
+        st.caption(f"{len(vista):,} de {len(completo):,} usuarios coinciden.")
+    st.dataframe(
+        vista, hide_index=True, width="stretch", height=560,
+        column_config={"Fecha de Alta": st.column_config.DateColumn(format="DD/MM/YYYY"),
+                       "Fecha de Baja": st.column_config.DateColumn(format="DD/MM/YYYY"),
+                       "Poder Notarial": st.column_config.TextColumn(width="large"),
+                       "Nombre": st.column_config.TextColumn(pinned=True)})
+    archivo = io.BytesIO()
+    with pd.ExcelWriter(archivo, engine="openpyxl") as xw:
+        vista.to_excel(xw, index=False, sheet_name="Usuarios SIA")
+    with st.container(horizontal=True, gap="small"):
+        st.download_button("Descargar Excel", archivo.getvalue(), "usuarios_sia_filtrado.xlsx",
+                           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                           icon=":material/download:", key="dl_xlsx")
+        st.download_button("Descargar CSV", vista.to_csv(index=False).encode("utf-8-sig"),
+                           "usuarios_sia_filtrado.csv", "text/csv", icon=":material/download:", key="dl_csv")
 
 # ──────────────────────────────────────────────────────────────
 # GRÁFICAS: un clic en un rol o en una unidad operativa se vuelve filtro de la sección anterior
