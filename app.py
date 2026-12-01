@@ -162,6 +162,9 @@ html, body, .stApp, [class*="css"], button, input, textarea, select {
 .block-container { padding-top: .5rem !important; padding-bottom: 3rem; max-width: 1440px; }
 #MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"] { display: none !important; }
 header[data-testid="stHeader"] { background: transparent; pointer-events: none; }
+/* Sin desplazamiento horizontal en la página: la banda del encabezado se extiende a los lados y no debe
+   crear espacio para deslizarse a la derecha */
+html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] { overflow-x: hidden !important; }
 h1, h2, h3, h4 { font-family: 'Inter', sans-serif !important; color: var(--texto); letter-spacing: -.01em; }
 .stApp p, .stApp label { color: var(--texto2); }
 [data-testid="stIconMaterial"] { color: var(--texto3); }
