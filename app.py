@@ -15,7 +15,6 @@ encabezados se busca sola. Diseño estilo Mosaic con la paleta institucional.
 """
 import base64
 import io
-import unicodedata
 from contextlib import contextmanager
 from datetime import datetime
 from html import escape
@@ -364,17 +363,51 @@ div[class*="st-key-sel_bar"] button { background: var(--card) !important; border
 div[class*="st-key-sel_bar"] button:hover { border-color: var(--acento) !important; color: var(--acento) !important; }
 div[class*="st-key-sel_bar"] button * { color: inherit !important; }
 
-/* Grupos del listado completo (Separar por): renglones que se despliegan */
-.st-key-card_completo [data-testid="stWidgetLabel"] p { font-size: .75rem !important; font-weight: 600 !important;
+/* Listado completo: buscador dinámico, primera columna fija y grupos que se despliegan */
+.st-key-sep_box [data-testid="stWidgetLabel"] p { font-size: .75rem !important; font-weight: 600 !important;
   color: var(--tenue) !important; letter-spacing: .04em; }
-.st-key-card_completo [data-testid="stExpander"] details { background: var(--card); border: 1px solid var(--borde);
-  border-radius: 10px; }
-.st-key-card_completo [data-testid="stExpander"] details[open] { border-color: var(--acento);
-  box-shadow: inset 3px 0 0 var(--acento); }
-.st-key-card_completo [data-testid="stExpander"] summary:hover { background: rgb(var(--acento-rgb) / .05); }
-.st-key-card_completo [data-testid="stExpander"] summary p { color: var(--texto2) !important; font-size: .88rem; }
-.st-key-card_completo [data-testid="stExpander"] summary strong { color: var(--texto); }
-.st-key-card_completo [data-testid="stExpander"] summary [data-testid="stIconMaterial"] { color: var(--acento); }
+.listado .buscador { margin: 0 0 10px 0; }
+/* Sin desplazamiento horizontal: la tabla ocupa el ancho de la tarjeta y el texto baja de renglón */
+.listado .tabla-wrap { overflow-x: hidden !important; }
+.listado .tabla { table-layout: fixed; font-size: .82rem; }
+.listado .tabla thead th { white-space: normal; }
+.listado .tabla th:nth-child(1) { width: 19%; } .listado .tabla th:nth-child(2) { width: 13%; }
+.listado .tabla th:nth-child(3) { width: 15%; } .listado .tabla th:nth-child(4) { width: 14%; }
+.listado .tabla th:nth-child(5) { width: 17%; } .listado .tabla th:nth-child(6) { width: 9%; }
+.listado .tabla th:nth-child(7) { width: 13%; }
+.listado .tabla td { white-space: normal; overflow-wrap: break-word; vertical-align: top; }
+.listado .tabla td small { margin-top: 3px; }
+.listado .tabla td small .et { color: var(--tenue); font-weight: 600; font-size: .68rem; }
+.listado .tabla td small .pill { padding: 0 6px; font-size: .7rem; }
+.listado .tabla td.largo { font-size: .74rem; }
+.listado .tabla td.largo > div { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+  overflow: hidden; cursor: help; }
+.listado .tabla .nada { color: var(--tenue); }
+/* Activo / inactivo en etiqueta de color */
+.listado .pill { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; border-radius: 999px;
+  padding: 2px 8px; white-space: nowrap; }
+.listado .pill i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.listado .pill.ok { color: var(--ok); background: rgb(62 201 114 / .16); }
+.listado .pill.mal { color: var(--alerta); background: rgb(230 57 57 / .13); }
+/* Bolita de color de la unidad operativa y del rol */
+.listado .bola { display: inline-flex; align-items: flex-start; gap: 6px; }
+.listado .bola i, details.grupo-det .gbola { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0;
+  margin-top: 2px; box-shadow: 0 0 0 2px var(--card), 0 0 0 3px var(--borde); }
+details.grupo-det .gbola { background: var(--g); margin-top: 0; }
+details.grupo-det { border: 1px solid var(--borde); border-radius: 10px; margin-bottom: 8px; background: var(--card); }
+details.grupo-det[hidden] { display: none; }
+details.grupo-det[open] { border-color: var(--acento); box-shadow: inset 3px 0 0 var(--acento); }
+details.grupo-det > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px;
+  padding: 10px 14px; font-size: .88rem; color: var(--texto2); border-radius: 10px; }
+details.grupo-det > summary::-webkit-details-marker { display: none; }
+details.grupo-det > summary:hover { background: rgb(var(--acento-rgb) / .05); }
+details.grupo-det > summary b { color: var(--texto); font-weight: 600; }
+details.grupo-det > summary .ico { display: flex; color: var(--acento); }
+details.grupo-det > summary .gcuenta { font-size: .78rem; font-weight: 600; color: var(--acento);
+  background: rgb(var(--acento-rgb) / .1); border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
+details.grupo-det > summary .flecha { display: flex; margin-left: auto; color: var(--tenue); transition: transform .2s; }
+details.grupo-det[open] > summary .flecha { transform: rotate(180deg); color: var(--acento); }
+details.grupo-det .tabla-wrap { margin: 0 10px 10px 10px; }
 
 .pie { text-align: center; margin-top: 40px; font-size: .75rem; color: var(--tenue); }
 
@@ -446,6 +479,13 @@ BUSCADOR_JS = """<script>
       n += ok;
     });
     caja_b.querySelector(".vacio").hidden = n > 0;
+    // Listado separado por grupos: se ocultan los grupos sin coincidencias y se abren los que sí tienen
+    caja_b.querySelectorAll("details.grupo-det").forEach(d => {
+      const vis = d.querySelectorAll("tbody tr:not([hidden])").length, c = d.querySelector(".gcuenta");
+      d.hidden = vis === 0;
+      d.open = q !== "" && vis > 0;
+      c.textContent = q ? vis.toLocaleString("es-MX") + " de " + c.dataset.n + " usuarios" : c.dataset.txt;
+    });
     caja_b.querySelector(".buscador .cuenta").textContent = q ? n.toLocaleString("es-MX") + " de " + caja_b.dataset.total : "";
   });
 }
@@ -464,7 +504,7 @@ RENOMBRAR = {
 TEXTO = ["SUCURSAL", "UO", "ID", "NOMBRE", "SIT_LISTADO", "CUENTA", "ROL", "AREA", "PUESTO", "PUESTO_RH",
          "ALCANCE", "MODO", "RFC", "PODER"]
 # Columnas del listado completo, con el nombre que tienen en el Excel
-LISTADO = {"ID": "ID Usuario", "NOMBRE": "Nombre", "ESTADO": "Estado", "UO": "Unidad Operativa",
+LISTADO = {"NOMBRE": "Nombre", "ID": "ID Usuario", "ESTADO": "Estado", "UO": "Unidad Operativa",
            "SUCURSAL": "Sucursal", "ROL": "Rol del SIA (perfil asignado)", "SIT_LISTADO": "Situación (listado)",
            "CUENTA": "Situación (cuenta)", "AREA": "Área", "PUESTO": "Puesto SIA", "PUESTO_RH": "Puesto en RH",
            "ALCANCE": "Alcance", "MODO": "Modo de acceso", "RFC": "R.F.C.", "ALTA": "Fecha de Alta",
@@ -568,6 +608,80 @@ def banner(recuadros):
 
 def guia(texto):
     md(f'<div class="guia">{svg("idea", 16)}<span>{texto}</span></div>')
+
+
+def celda(col, v) -> str:
+    """Texto de una celda del listado completo."""
+    if pd.isna(v) or str(v).strip() == "":
+        return '<span class="nada">–</span>'
+    if col in ("Fecha de Alta", "Fecha de Baja"):
+        return pd.Timestamp(v).strftime("%d/%m/%Y")
+    v = str(v)
+    # Activo / inactivo (y sus equivalentes de la cuenta y del listado) en una etiqueta verde o roja
+    if col in ("Estado", "Situación (cuenta)", "Situación (listado)"):
+        bien = v.upper().startswith(("ACTIV", "HABILIT"))
+        return f'<span class="pill {"ok" if bien else "mal"}"><i></i>{escape(v)}</span>'
+    # Unidad operativa y rol del SIA: bolita de color para distinguirlos de un vistazo
+    if col == "Unidad Operativa":
+        return f'<span class="bola"><i style="background:{COLOR_UO.get(v, T["tenue"])}"></i>{escape(v)}</span>'
+    if col == "Rol del SIA (perfil asignado)":
+        return f'<span class="bola"><i style="background:{COLOR_ROL.get(v, T["tenue"])}"></i>{escape(v)}</span>'
+    return escape(v)
+
+
+def sub(etiqueta, col, r) -> str:
+    """Dato secundario de una celda (renglón pequeño con su etiqueta)."""
+    return f'<small><span class="et">{etiqueta}:</span> {celda(col, r.get(col))}</small>'
+
+
+# Las 17 columnas del Excel se agrupan en 7 para que la tabla quepa a lo ancho sin moverse a la derecha
+def tabla_listado(d, alto=None) -> str:
+    th = "".join(f"<th>{h}</th>" for h in ["Usuario", "Estado", "Unidad operativa", "Rol del SIA", "Puesto y área",
+                                           "Fechas", "Poder notarial"])
+    filas = []
+    for r in d.to_dict("records"):
+        poder = r.get("Poder Notarial")
+        filas.append(
+            "<tr>"
+            f'<td class="fuerte">{celda("Nombre", r.get("Nombre"))}{sub("ID", "ID Usuario", r)}{sub("RFC", "R.F.C.", r)}</td>'
+            f'<td>{celda("Estado", r.get("Estado"))}{sub("Cuenta", "Situación (cuenta)", r)}'
+            f'{sub("Listado", "Situación (listado)", r)}</td>'
+            f'<td>{celda("Unidad Operativa", r.get("Unidad Operativa"))}{sub("Sucursal", "Sucursal", r)}</td>'
+            f'<td>{celda("Rol del SIA (perfil asignado)", r.get("Rol del SIA (perfil asignado)"))}'
+            f'{sub("Acceso", "Modo de acceso", r)}{sub("Alcance", "Alcance", r)}</td>'
+            f'<td>{celda("Puesto SIA", r.get("Puesto SIA"))}{sub("Puesto RH", "Puesto en RH", r)}'
+            f'{sub("Área", "Área", r)}</td>'
+            f'<td class="fechas">{sub("Alta", "Fecha de Alta", r)}{sub("Baja", "Fecha de Baja", r)}</td>'
+            + (f'<td class="largo" title="{escape(str(poder))}"><div>{escape(str(poder))}</div></td>'
+               if pd.notna(poder) and str(poder).strip() else '<td><span class="nada">–</span></td>')
+            + "</tr>")
+    tr = "".join(filas)
+    marco = f' scroll" style="max-height:{alto}px' if alto else ""
+    return (f'<div class="tabla-wrap{marco}"><table class="tabla"><thead><tr>{th}</tr></thead>'
+            f'<tbody>{tr}</tbody></table></div>')
+
+
+def listado_html(vista, grupos, col_grupo):
+    """Listado completo con el buscador que filtra mientras se escribe (BUSCADOR_JS). Con grupos, cada uno es un
+    <details> que se despliega con un clic; al buscar, se ocultan los grupos sin coincidencias y se abren los demás."""
+    if grupos:
+        icono = "unidad" if col_grupo == "Unidad Operativa" else "rol"
+        cuerpo = ""
+        for g, dg in grupos:
+            act = int((dg["Estado"] == "Activo").sum())
+            txt = (f"{len(dg):,} {'usuario' if len(dg) == 1 else 'usuarios'} · "
+                   f"{act:,} {'activo' if act == 1 else 'activos'}")
+            color = (COLOR_UO if col_grupo == "Unidad Operativa" else COLOR_ROL).get(str(g), T["tenue"])
+            cuerpo += (f'<details class="grupo-det" style="--g:{color}"><summary><span class="ico">{svg(icono, 16)}</span>'
+                       f'<i class="gbola"></i>'
+                       f'<b>{escape(str(g))}</b><span class="gcuenta" data-n="{len(dg):,}" data-txt="{txt}">{txt}</span>'
+                       f'<span class="flecha">{svg("flecha", 16)}</span></summary>'
+                       f'{tabla_listado(dg, alto=420)}</details>')
+    else:
+        cuerpo = tabla_listado(vista, alto=560)
+    md(f'<div class="buscable listado" data-total="{len(vista):,}">'
+       f'{buscador("Buscar nombre, ID, RFC, área, puesto…")}{cuerpo}'
+       f'<div class="vacio lb-mas" hidden>Sin coincidencias.</div></div>')
 
 
 def corto(texto, n=28):
@@ -805,6 +919,12 @@ if datos.empty:
 
 hoy = pd.Timestamp(ahora().date())
 
+# Un color por rol del SIA (los de la paleta) y uno por unidad operativa (tonos repartidos en el círculo de color
+# con el ángulo áureo, así dos unidades seguidas nunca quedan con tonos parecidos)
+COLOR_ROL = {r: T["paleta"][i % len(T["paleta"])] for i, r in enumerate(datos["ROL"].value_counts().index)}
+COLOR_UO = {u: f"hsl({(i * 137.508) % 360:.0f} {'60% 62%' if oscuro else '58% 42%'})"
+            for i, u in enumerate(sorted(datos["UO"].unique()))}
+
 SECCIONES = {"filtro": "Usuarios por unidad operativa y rol",
              "listado": "Listado completo", "graficas": "Roles y unidades operativas", "altas": "Altas de usuarios"}
 
@@ -919,50 +1039,28 @@ else:
 # ──────────────────────────────────────────────────────────────
 # LISTADO COMPLETO: todas las columnas del Excel para la selección, con búsqueda, orden y descarga
 # ──────────────────────────────────────────────────────────────
-seccion("listado", "Todos los datos de cada usuario según el estado elegido en la sección 1 · ordena con un clic en "
-        "el encabezado, busca con la lupa de la tabla y descárgalo en Excel o CSV.")
+seccion("listado", "Todos los datos de cada usuario según el estado elegido en la sección 1 · el buscador filtra mientras "
+        "escribes · descárgalo en Excel o CSV.")
 completo = sel.sort_values(["UO", "ROL", "NOMBRE"])[[c for c in LISTADO if c in sel]].rename(columns=LISTADO)
 with tarjeta("Listado completo de usuarios", "completo",
              f"{', '.join(f_uo) if f_uo else 'Todas las unidades operativas'} · "
              f"{', '.join(f_rol) if f_rol else 'todos los roles'} · {f_estado.lower()}",
              extra=[f"{len(completo):,} usuarios", f"{len(completo.columns)} columnas"]):
-    c_bus, c_sep = st.columns([3, 2], gap="medium", vertical_alignment="bottom")
-    texto_busca = c_bus.text_input("Buscar en el listado", placeholder="Nombre, ID, RFC, área, puesto…",
-                                   key="busca_completo")
     st.session_state.setdefault("separar", "Sin separar")
-    separar = c_sep.segmented_control("Separar por", list(SEPARAR), key="separar", width="stretch") or "Sin separar"
+    with st.container(key="sep_box", width=480):
+        separar = st.segmented_control("Separar por", list(SEPARAR), key="separar", width="stretch") or "Sin separar"
     vista = completo
-    if completo.empty:
-        md('<div class="lb-mas">Con estos filtros no hay usuarios.</div>')
-    elif texto_busca.strip():
-        def norm(t):
-            return unicodedata.normalize("NFD", str(t)).encode("ascii", "ignore").decode("ascii").lower()
-
-        palabras = norm(texto_busca).split()
-        textos = [norm(" ".join("" if pd.isna(v) else str(v) for v in fila))
-                  for fila in completo.itertuples(index=False)]
-        vista = completo[[all(p in t for p in palabras) for t in textos]]
-        st.caption(f"{len(vista):,} de {len(completo):,} usuarios coinciden.")
-    columnas_cfg = {"Fecha de Alta": st.column_config.DateColumn(format="DD/MM/YYYY"),
-                    "Fecha de Baja": st.column_config.DateColumn(format="DD/MM/YYYY"),
-                    "Poder Notarial": st.column_config.TextColumn(width="large"),
-                    "Nombre": st.column_config.TextColumn(pinned=True)}
     col_grupo = SEPARAR.get(separar)
     grupos = []
-    if col_grupo and not vista.empty:
-        # De más a menos usuarios; cada grupo es un renglón que se despliega con un clic
-        orden_g = vista[col_grupo].value_counts()
-        grupos = [(g, vista[vista[col_grupo] == g]) for g in orden_g.index]
-        guia(f"Separado por <b>{separar.lower()}</b>: {len(grupos):,} grupos. Haz clic en uno para desplegar sus "
-             f"usuarios; el Excel descargado trae una hoja por grupo.")
-        for g, dg in grupos:
-            act = int((dg["Estado"] == "Activo").sum())
-            with st.expander(f"**{g}** · {len(dg):,} {'usuario' if len(dg) == 1 else 'usuarios'} · {act:,} {'activo' if act == 1 else 'activos'}",
-                             icon=":material/apartment:" if col_grupo == "Unidad Operativa" else ":material/badge:"):
-                st.dataframe(dg.drop(columns=col_grupo), hide_index=True, width="stretch",
-                             height=min(420, 38 + 35 * len(dg)), column_config=columnas_cfg)
+    if completo.empty:
+        md('<div class="lb-mas">Con estos filtros no hay usuarios.</div>')
     else:
-        st.dataframe(vista, hide_index=True, width="stretch", height=560, column_config=columnas_cfg)
+        if col_grupo:
+            # De más a menos usuarios; cada grupo es un renglón que se despliega con un clic
+            grupos = [(g, vista[vista[col_grupo] == g]) for g in vista[col_grupo].value_counts().index]
+            guia(f"Separado por <b>{separar.lower()}</b>: {len(grupos):,} grupos. Haz clic en uno para desplegar sus "
+                 f"usuarios; al buscar se abren solos los grupos con coincidencias. El Excel trae una hoja por grupo.")
+        listado_html(vista, grupos, col_grupo)
 
     archivo = io.BytesIO()
     with pd.ExcelWriter(archivo, engine="openpyxl") as xw:
@@ -1004,7 +1102,7 @@ with a:
         if d_roles.empty:
             md('<div class="lb-mas">Sin usuarios.</div>')
         else:
-            dona_clic(d_roles["ROL"].value_counts(), "g_roles", "f_rol", alto=250)
+            dona_clic(d_roles["ROL"].value_counts(), "g_roles", "f_rol", alto=250, colores=COLOR_ROL)
 with b:
     with tarjeta("Usuarios por unidad operativa", "uos",
                  ("Rol: " + ", ".join(f_rol) if f_rol else "Todos los roles") + " · activos e inactivos",
