@@ -1079,12 +1079,12 @@ with tarjeta("Listado completo de usuarios", "completo",
         "Unidad Operativa": dict(col="Unidad Operativa", sub=COL_ROL, clave="uo", todos=list(COLOR_ROL),
                                  que="¿Qué unidad operativa?", elige="Elige una unidad operativa…",
                                  esta="esta unidad", junto="No, ver toda la unidad junta", sub_n="rol", sub_pl="roles",
-                                 sub_txt=f"Están los {len(COLOR_ROL)} roles del SIA"),
+                                 ),
         "Rol del SIA": dict(col=COL_ROL, sub="Unidad Operativa", clave="rol",
                             todos=list(datos["UO"].value_counts().index),
                             que="¿Qué rol del SIA?", elige="Elige un rol del SIA…",
                             esta="este rol", junto="No, ver todo el rol junto", sub_n="unidad operativa", sub_pl="unidades operativas",
-                            sub_txt=f"Están las {datos['UO'].nunique()} unidades operativas"),
+                            ),
     }
     paso = PASOS.get(separar)
     vista = completo
@@ -1104,10 +1104,12 @@ with tarjeta("Listado completo de usuarios", "completo",
                 respuesta_si = respuesta.startswith("Sí")
                 if respuesta_si:
                     # Empiezan sin marcar: el usuario elige cuáles separar (una selección por cada unidad o rol elegido)
-                    todos = sorted(paso["todos"], key=lambda x: -por_sub.get(x, 0))   # primero los que tienen usuarios
+                    # Solo los que tienen usuarios (de más a menos); los que están en 0 no se muestran
+                    todos = sorted([x for x in paso["todos"] if por_sub.get(x, 0)], key=lambda x: -por_sub[x])
                     sub_sel = st.pills(
-                        f"3 · ¿Qué {paso['sub_pl']}? {paso['sub_txt']}; elige uno o varios (el número es cuántos "
-                        f"usuarios tiene {paso['esta']} en cada uno)",
+                        f"3 · ¿Qué {paso['sub_pl']}? {paso['esta'].capitalize()} tiene usuarios en {len(todos):,} "
+                        f"{paso['sub_n'] if len(todos) == 1 else paso['sub_pl']}; "
+                        f"elige uno o varios (el número es cuántos usuarios hay en cada uno)",
                         todos, selection_mode="multi", key=f"una_subs_{paso['clave']}_{elegido}",
                         format_func=lambda x: f"{x} · {por_sub.get(x, 0):,}") or []
                     if sub_sel:
