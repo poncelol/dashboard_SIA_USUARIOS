@@ -361,7 +361,7 @@ div[class*="st-key-leyclic_"] button { opacity: 0; cursor: pointer; }
 .hz b { color: var(--texto); font-weight: 600; }
 
 /* Panel de filtros: Unidad Operativa + Rol del SIA */
-.st-key-card_filtros [data-testid="stWidgetLabel"] p { font-size: .75rem !important; font-weight: 600 !important;
+.st-key-f_estado_box [data-testid="stWidgetLabel"] p { font-size: .75rem !important; font-weight: 600 !important;
   color: var(--tenue) !important; letter-spacing: .04em; }
 div[class*="st-key-sel_bar"] { background: rgb(var(--acento-rgb) / .06); border: 1px dashed rgb(var(--acento-rgb) / .45);
   border-radius: 10px; padding: 6px 12px !important; }
@@ -914,8 +914,8 @@ md('<div class="hallazgos">' + "".join(
 # ──────────────────────────────────────────────────────────────
 # FILTRO COMBINADO: UNIDAD OPERATIVA + ROL DEL SIA (+ estado) en un mismo apartado
 # ──────────────────────────────────────────────────────────────
-seccion("filtro", "Elige una o varias <b>unidades operativas</b> y uno o varios <b>roles del SIA</b>: todo lo de abajo "
-        "(cifras, gráficas y listado) muestra solo los usuarios que cumplen ambos.")
+seccion("filtro", "Elige si quieres ver las cuentas <b>activas</b>, <b>inactivas</b> o <b>todas</b>: las cifras, el cruce "
+        "y el listado de abajo se ajustan a esa elección.")
 
 ESTADOS = ["Activos", "Inactivos", "Todos"]
 st.session_state.setdefault("f_estado", "Activos")
@@ -932,11 +932,10 @@ def limpiar_filtros():
     st.session_state["f_uo"], st.session_state["f_rol"] = [], []
 
 
-with tarjeta("Filtros", "filtros", "Unidad operativa y rol del SIA se combinan; deja un campo vacío para ver todos."):
-    c1, c2, c3 = st.columns([5, 5, 3], gap="medium")
-    c1.multiselect("Unidad operativa", op_uo, key="f_uo", placeholder="Todas las unidades operativas")
-    c2.multiselect("Rol del SIA (perfil asignado)", op_rol, key="f_rol", placeholder="Todos los roles")
-    c3.segmented_control("Estado de la cuenta", ESTADOS, key="f_estado", width="stretch")
+# Unidad operativa y rol ya no tienen campo propio (se confundían con «Separar por» del listado); solo se
+# eligen con un clic en las gráficas de la sección 4 y se quitan con «Quitar filtros».
+with st.container(key="f_estado_box", width=420):
+    st.segmented_control("Estado de la cuenta", ESTADOS, key="f_estado", width="stretch")
 
 f_uo, f_rol = st.session_state["f_uo"], st.session_state["f_rol"]
 f_estado = st.session_state.get("f_estado") or "Todos"
@@ -993,7 +992,7 @@ else:
 # ──────────────────────────────────────────────────────────────
 # LISTADO COMPLETO: todas las columnas del Excel para la selección, con búsqueda, orden y descarga
 # ──────────────────────────────────────────────────────────────
-seccion("listado", "Todos los datos de cada usuario que cumple los filtros de la sección 2 · ordena con un clic en "
+seccion("listado", "Todos los datos de cada usuario según el estado elegido en la sección 2 · ordena con un clic en "
         "el encabezado, busca con la lupa de la tabla y descárgalo en Excel o CSV.")
 completo = sel.sort_values(["UO", "ROL", "NOMBRE"])[[c for c in LISTADO if c in sel]].rename(columns=LISTADO)
 with tarjeta("Listado completo de usuarios", "completo",
@@ -1063,7 +1062,7 @@ with tarjeta("Listado completo de usuarios", "completo",
 # ──────────────────────────────────────────────────────────────
 # GRÁFICAS: un clic en un rol o en una unidad operativa se vuelve filtro de la sección anterior
 # ──────────────────────────────────────────────────────────────
-seccion("graficas", "Haz clic en un rol o en una unidad operativa para usarlo como filtro en la sección 2 · "
+seccion("graficas", "Haz clic en un rol o en una unidad operativa para ver solo esos usuarios arriba · "
         "cada gráfica respeta el filtro de la otra.")
 guia("La dona muestra los <b>roles</b> de la unidad operativa elegida; las barras muestran las <b>unidades operativas</b> "
      "del rol elegido, en verde los activos y en rojo los inactivos.")
