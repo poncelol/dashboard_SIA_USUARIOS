@@ -570,26 +570,6 @@ def guia(texto):
     md(f'<div class="guia">{svg("idea", 16)}<span>{texto}</span></div>')
 
 
-def chip(texto, color, n=None):
-    cuenta = f" <b>{n:,}</b>" if n is not None else ""
-    return f'<span class="chip"><i style="background:{color}"></i>{escape(str(texto))}{cuenta}</span>'
-
-
-def tabla(encabezados, filas, numericas=(), alto=None, buscar=None, centradas=()):
-    th = "".join(f'<th class="{"num" if i in numericas else ""}{" cen" if i in centradas else ""}">{h}</th>'
-                 for i, h in enumerate(encabezados))
-    tr = "".join("<tr>" + "".join(
-        f'<td class="{"num" if i in numericas else ""} {"fuerte" if i == 0 else ""}{" cen" if i in centradas else ""}">{c}</td>'
-        for i, c in enumerate(fila)) + "</tr>" for fila in filas)
-    if buscar:
-        tr += f'<tr class="vacio" hidden><td colspan="{len(encabezados)}">Sin coincidencias.</td></tr>'
-    marco = f' scroll" style="max-height:{alto}px' if alto else ""
-    html = (f'<div class="tabla-wrap{marco}"><table class="tabla"><thead><tr>{th}</tr></thead>'
-            f'<tbody>{tr}</tbody></table></div>')
-    md(f'<div class="buscable tabla-busca" data-total="{len(filas):,}">{buscador(buscar)}{html}</div>'
-       if buscar else html)
-
-
 def corto(texto, n=28):
     texto = str(texto)
     return texto if len(texto) <= n else texto[:n - 1].rstrip() + "…"
@@ -935,19 +915,6 @@ else:
                  "Cuántos usuarios hay de cada rol en cada unidad operativa (más oscuro = más usuarios).",
                  extra=[f"{len(sel):,} usuarios", f_estado]):
         matriz(sel, "g_matriz")
-
-    with tarjeta("Listado de usuarios", "tabla",
-                 "Usuarios que cumplen los filtros · escribe para buscar por nombre, ID, área o puesto.",
-                 extra=f"{len(sel):,} usuarios"):
-        renglones = sel.sort_values(["UO", "ROL", "NOMBRE"]).itertuples()
-        filas = [[f"{escape(str(r.NOMBRE or '–'))}<small>{escape(r.ID)}</small>",
-                  f"{escape(r.UO)}<small>{escape(r.SUCURSAL)}</small>", escape(r.ROL),
-                  f"{escape(r.PUESTO)}<small>{escape(r.AREA)}</small>",
-                  chip(r.ESTADO, COLOR_ESTADO[r.ESTADO]),
-                  r.ALTA.strftime("%d/%m/%Y") if pd.notna(r.ALTA) else "–"]
-                 for r in renglones]
-        tabla(["Usuario", "Unidad operativa", "Rol del SIA", "Puesto · Área", "Estado", "Alta"], filas,
-              centradas=(4, 5), alto=520, buscar="Buscar nombre, ID, puesto, área…")
 
 # ──────────────────────────────────────────────────────────────
 # LISTADO COMPLETO: todas las columnas del Excel para la selección, con búsqueda, orden y descarga
