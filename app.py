@@ -368,7 +368,7 @@ div[class*="st-key-sel_bar"] button:hover { border-color: var(--acento) !importa
 div[class*="st-key-sel_bar"] button * { color: inherit !important; }
 
 /* Listado completo: buscador dinámico, primera columna fija y grupos que se despliegan */
-/* «Separar por» y la opción «Una unidad operativa» */
+/* «Separar por» y la opción «Unidad Operativa» (elegir unidad y sus roles) */
 .st-key-sep_box [data-testid="stWidgetLabel"] p, .st-key-una_box [data-testid="stWidgetLabel"] p {
   font-size: .75rem !important; font-weight: 600 !important; color: var(--tenue) !important; letter-spacing: .04em; }
 .st-key-una_box { background: var(--sutil); border: 1px solid var(--borde); border-left: 4px solid var(--acento);
@@ -1066,21 +1066,19 @@ with tarjeta("Listado completo de usuarios", "completo",
              f"{', '.join(f_uo) if f_uo else 'Todas las unidades operativas'} · "
              f"{', '.join(f_rol) if f_rol else 'todos los roles'} · {f_estado.lower()}",
              extra=[f"{len(completo):,} usuarios", f"{len(completo.columns)} columnas"]):
-    # «Separar por»: cuatro botones. Los tres primeros como antes; el 4º («Una unidad operativa») pide elegir la
-    # unidad y luego pregunta si se separan sus usuarios por rol (de los 7 roles del SIA)
+    # «Separar por»: tres botones. «Unidad Operativa» pide elegir la unidad y luego pregunta si se separan sus
+    # usuarios por rol (de los 7 roles del SIA); «Rol del SIA» separa a todos por rol
     COL_ROL = "Rol del SIA (perfil asignado)"
-    OPCIONES_SEP = ["Sin separar", "Unidad Operativa", "Rol del SIA", "Una unidad operativa"]
+    OPCIONES_SEP = ["Sin separar", "Unidad Operativa", "Rol del SIA"]
     if st.session_state.get("separar") not in OPCIONES_SEP:
         st.session_state["separar"] = "Sin separar"
-    with st.container(key="sep_box", width=700):
+    with st.container(key="sep_box", width=520):
         separar = st.segmented_control("Separar por", OPCIONES_SEP, key="separar", width="stretch") or "Sin separar"
     vista = completo
     niveles, orden, uo_sel, roles_sel, por_rol = [], None, None, [], pd.Series(dtype=int)
-    if separar == "Unidad Operativa":
-        niveles = ["Unidad Operativa"]
-    elif separar == "Rol del SIA":
+    if separar == "Rol del SIA":
         niveles = [COL_ROL]
-    elif separar == "Una unidad operativa" and not completo.empty:
+    elif separar == "Unidad Operativa" and not completo.empty:
         uos = completo["Unidad Operativa"].value_counts()
         with st.container(key="una_box"):
             uo_sel = st.selectbox(
@@ -1108,7 +1106,7 @@ with tarjeta("Listado completo de usuarios", "completo",
               if col_grupo else [])
     if completo.empty:
         md('<div class="lb-mas">Con estos filtros no hay usuarios.</div>')
-    elif separar == "Una unidad operativa" and not uo_sel:
+    elif separar == "Unidad Operativa" and not uo_sel:
         guia("Elige arriba una <b>unidad operativa</b>; después te pregunto si quieres separar sus usuarios por rol.")
     else:
         if uo_sel:
