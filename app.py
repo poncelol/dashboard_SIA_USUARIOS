@@ -1088,7 +1088,7 @@ with tarjeta("Listado completo de usuarios", "completo",
     }
     paso = PASOS.get(separar)
     vista = completo
-    niveles, orden, elegido, sub_sel, por_sub = [], None, None, [], pd.Series(dtype=int)
+    niveles, orden, elegido, sub_sel, por_sub, respuesta_si = [], None, None, [], pd.Series(dtype=int), False
     if paso and not completo.empty:
         opciones = completo[paso["col"]].value_counts()
         with st.container(key="una_box"):
@@ -1101,13 +1101,14 @@ with tarjeta("Listado completo de usuarios", "completo",
                 respuesta = st.radio(f"2 · ¿Separar sus usuarios por {paso['sub_n']}?",
                                      [paso["junto"], f"Sí, separar por {paso['sub_n']}"],
                                      key=f"una_sep_{paso['clave']}", horizontal=True)
-                if respuesta.startswith("Sí"):
-                    # Una selección por cada unidad o rol elegido: al cambiarlo se marcan de nuevo los que sí tiene
+                respuesta_si = respuesta.startswith("Sí")
+                if respuesta_si:
+                    # Empiezan sin marcar: el usuario elige cuáles separar (una selección por cada unidad o rol elegido)
                     todos = sorted(paso["todos"], key=lambda x: -por_sub.get(x, 0))   # primero los que tienen usuarios
                     sub_sel = st.pills(
-                        f"3 · ¿Qué {paso['sub_pl']}? {paso['sub_txt']}; vienen marcados los que tiene {paso['esta']}",
+                        f"3 · ¿Qué {paso['sub_pl']}? {paso['sub_txt']}; elige uno o varios (el número es cuántos "
+                        f"usuarios tiene {paso['esta']} en cada uno)",
                         todos, selection_mode="multi", key=f"una_subs_{paso['clave']}_{elegido}",
-                        default=[x for x in todos if por_sub.get(x, 0)],
                         format_func=lambda x: f"{x} · {por_sub.get(x, 0):,}") or []
                     if sub_sel:
                         niveles, orden = [paso["sub"]], sub_sel
@@ -1126,7 +1127,9 @@ with tarjeta("Listado completo de usuarios", "completo",
             n = len(sub_sel)
             guia(f"<b>{escape(elegido)}</b> · {len(vista):,} usuarios"
                  + (f" separados en {n:,} {paso['sub_n'] if n == 1 else paso['sub_pl']}; haz clic en uno para ver sus "
-                    f"usuarios. El Excel trae una hoja por {paso['sub_n']}." if sub_sel else " en una sola tabla.")
+                    f"usuarios. El Excel trae una hoja por {paso['sub_n']}." if sub_sel else
+                    f" en una sola tabla. Elige arriba {'los roles' if paso['clave'] == 'uo' else 'las unidades operativas'}"
+                    f" que quieras separar." if respuesta_si else " en una sola tabla.")
                  + (f" Sin usuarios en: <b>{escape(', '.join(vacios))}</b>." if vacios else ""))
         listado_html(vista, niveles, orden)
 
