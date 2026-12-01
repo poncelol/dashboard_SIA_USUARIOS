@@ -372,6 +372,18 @@ div[class*="st-key-sel_bar"] button { background: var(--card) !important; border
 div[class*="st-key-sel_bar"] button:hover { border-color: var(--acento) !important; color: var(--acento) !important; }
 div[class*="st-key-sel_bar"] button * { color: inherit !important; }
 
+/* Grupos del listado completo (Separar por): renglones que se despliegan */
+.st-key-card_completo [data-testid="stWidgetLabel"] p { font-size: .75rem !important; font-weight: 600 !important;
+  color: var(--tenue) !important; letter-spacing: .04em; }
+.st-key-card_completo [data-testid="stExpander"] details { background: var(--card); border: 1px solid var(--borde);
+  border-radius: 10px; }
+.st-key-card_completo [data-testid="stExpander"] details[open] { border-color: var(--acento);
+  box-shadow: inset 3px 0 0 var(--acento); }
+.st-key-card_completo [data-testid="stExpander"] summary:hover { background: rgb(var(--acento-rgb) / .05); }
+.st-key-card_completo [data-testid="stExpander"] summary p { color: var(--texto2) !important; font-size: .88rem; }
+.st-key-card_completo [data-testid="stExpander"] summary strong { color: var(--texto); }
+.st-key-card_completo [data-testid="stExpander"] summary [data-testid="stIconMaterial"] { color: var(--acento); }
+
 .pie { text-align: center; margin-top: 40px; font-size: .75rem; color: var(--tenue); }
 
 @media (max-width: 1200px) {
@@ -467,6 +479,8 @@ LISTADO = {"ID": "ID Usuario", "NOMBRE": "Nombre", "ESTADO": "Estado", "UO": "Un
            "CUENTA": "Situación (cuenta)", "AREA": "Área", "PUESTO": "Puesto SIA", "PUESTO_RH": "Puesto en RH",
            "ALCANCE": "Alcance", "MODO": "Modo de acceso", "RFC": "R.F.C.", "ALTA": "Fecha de Alta",
            "BAJA": "Fecha de Baja", "PODER": "Poder Notarial"}
+# Opciones de «Separar por» en el listado completo -> columna del listado
+SEPARAR = {"Sin separar": None, "Unidad Operativa": "Unidad Operativa", "Rol del SIA": "Rol del SIA (perfil asignado)"}
 
 
 @st.cache_data(show_spinner="Preparando el tablero…")
@@ -986,8 +1000,11 @@ with tarjeta("Listado completo de usuarios", "completo",
              f"{', '.join(f_uo) if f_uo else 'Todas las unidades operativas'} · "
              f"{', '.join(f_rol) if f_rol else 'todos los roles'} · {f_estado.lower()}",
              extra=[f"{len(completo):,} usuarios", f"{len(completo.columns)} columnas"]):
-    texto_busca = st.text_input("Buscar en el listado", placeholder="Nombre, ID, RFC, área, puesto…",
-                                key="busca_completo", label_visibility="collapsed")
+    c_bus, c_sep = st.columns([3, 2], gap="medium", vertical_alignment="bottom")
+    texto_busca = c_bus.text_input("Buscar en el listado", placeholder="Nombre, ID, RFC, área, puesto…",
+                                   key="busca_completo")
+    st.session_state.setdefault("separar", "Sin separar")
+    separar = c_sep.segmented_control("Separar por", list(SEPARAR), key="separar", width="stretch") or "Sin separar"
     vista = completo
     if completo.empty:
         md('<div class="lb-mas">Con estos filtros no hay usuarios.</div>')
@@ -1000,15 +1017,42 @@ with tarjeta("Listado completo de usuarios", "completo",
                   for fila in completo.itertuples(index=False)]
         vista = completo[[all(p in t for p in palabras) for t in textos]]
         st.caption(f"{len(vista):,} de {len(completo):,} usuarios coinciden.")
-    st.dataframe(
-        vista, hide_index=True, width="stretch", height=560,
-        column_config={"Fecha de Alta": st.column_config.DateColumn(format="DD/MM/YYYY"),
-                       "Fecha de Baja": st.column_config.DateColumn(format="DD/MM/YYYY"),
-                       "Poder Notarial": st.column_config.TextColumn(width="large"),
-                       "Nombre": st.column_config.TextColumn(pinned=True)})
+    columnas_cfg = {"Fecha de Alta": st.column_config.DateColumn(format="DD/MM/YYYY"),
+                    "Fecha de Baja": st.column_config.DateColumn(format="DD/MM/YYYY"),
+                    "Poder Notarial": st.column_config.TextColumn(width="large"),
+                    "Nombre": st.column_config.TextColumn(pinned=True)}
+    col_grupo = SEPARAR.get(separar)
+    grupos = []
+    if col_grupo and not vista.empty:
+        # De más a menos usuarios; cada grupo es un renglón que se despliega con un clic
+        orden_g = vista[col_grupo].value_counts()
+        grupos = [(g, vista[vista[col_grupo] == g]) for g in orden_g.index]
+        guia(f"Separado por <b>{separar.lower()}</b>: {len(grupos):,} grupos. Haz clic en uno para desplegar sus "
+             f"usuarios; el Excel descargado trae una hoja por grupo.")
+        for g, dg in grupos:
+            act = int((dg["Estado"] == "Activo").sum())
+            with st.expander(f"**{g}** · {len(dg):,} {'usuario' if len(dg) == 1 else 'usuarios'} · {act:,} {'activo' if act == 1 else 'activos'}",
+                             icon=":material/apartment:" if col_grupo == "Unidad Operativa" else ":material/badge:"):
+                st.dataframe(dg.drop(columns=col_grupo), hide_index=True, width="stretch",
+                             height=min(420, 38 + 35 * len(dg)), column_config=columnas_cfg)
+    else:
+        st.dataframe(vista, hide_index=True, width="stretch", height=560, column_config=columnas_cfg)
+
     archivo = io.BytesIO()
     with pd.ExcelWriter(archivo, engine="openpyxl") as xw:
-        vista.to_excel(xw, index=False, sheet_name="Usuarios SIA")
+        if grupos:
+            usados = set()
+            for g, dg in grupos:
+                # Nombre de hoja válido para Excel: máximo 31 caracteres, sin : \ / ? * [ ] y sin repetirse
+                hoja = "".join(ch for ch in str(g) if ch not in ':\\/?*[]')[:31] or "Sin nombre"
+                k = 2
+                while hoja in usados:
+                    hoja = f"{hoja[:27]} ({k})"
+                    k += 1
+                usados.add(hoja)
+                dg.to_excel(xw, index=False, sheet_name=hoja)
+        else:
+            vista.to_excel(xw, index=False, sheet_name="Usuarios SIA")
     with st.container(horizontal=True, gap="small"):
         st.download_button("Descargar Excel", archivo.getvalue(), "usuarios_sia_filtrado.xlsx",
                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
