@@ -236,8 +236,9 @@ details.kpi-det .nombres li.vacio { color: var(--tenue); font-style: italic; bor
 /* Encabezado institucional */
 .st-key-hero { position: relative; background: var(--banda); padding: 22px 0 26px 0 !important; margin-bottom: 28px;
   box-shadow: 0 0 0 100vmax var(--banda); clip-path: inset(-100vmax -100vmax 0 -100vmax); flex-wrap: nowrap !important; }
-.st-key-hero::after { content: ""; position: absolute; left: -100vmax; right: -100vmax; bottom: 0; height: 4px;
-  background: var(--dorado); }
+/* Línea dorada a todo lo ancho con una sombra (no ocupa espacio, así la página no se puede deslizar a la derecha) */
+.st-key-hero::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px;
+  background: var(--dorado); box-shadow: 0 0 0 100vmax var(--dorado); clip-path: inset(0 -100vmax); }
 .st-key-hero > .stElementContainer { flex: 1 1 auto; min-width: 0; }
 .hero .marca { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
 .hero .marca svg { flex-shrink: 0; }
@@ -367,8 +368,16 @@ div[class*="st-key-sel_bar"] button:hover { border-color: var(--acento) !importa
 div[class*="st-key-sel_bar"] button * { color: inherit !important; }
 
 /* Listado completo: buscador dinámico, primera columna fija y grupos que se despliegan */
-.st-key-sep_box [data-testid="stWidgetLabel"] p { font-size: .75rem !important; font-weight: 600 !important;
-  color: var(--tenue) !important; letter-spacing: .04em; }
+/* Casillas «Separar por» */
+.st-key-sep_box { flex-wrap: wrap; row-gap: 4px; padding: 8px 12px !important; background: var(--sutil);
+  border: 1px solid var(--borde); border-radius: 10px; width: fit-content !important; }
+.st-key-sep_box .sep-titulo { font-size: .75rem; font-weight: 600; color: var(--tenue); letter-spacing: .04em; }
+.st-key-sep_box [data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
+.st-key-sep_box [data-testid="stCheckbox"] p { font-weight: 600; color: var(--texto) !important; }
+/* Subgrupos (rol dentro de la unidad operativa) */
+details.grupo-det .subgrupos { padding: 2px 10px 6px 26px; }
+details.grupo-det.sub { margin-bottom: 6px; background: var(--sutil); }
+details.grupo-det.sub > summary { padding: 7px 12px; font-size: .84rem; }
 .listado .buscador { margin: 0 0 10px 0; }
 /* Sin desplazamiento horizontal: la tabla ocupa el ancho de la tarjeta y el texto baja de renglón */
 .listado .tabla-wrap { overflow-x: hidden !important; }
@@ -512,8 +521,6 @@ LISTADO = {"NOMBRE": "Nombre", "ID": "ID Usuario", "ESTADO": "Estado", "UO": "Un
            "CUENTA": "Situación (cuenta)", "AREA": "Área", "PUESTO": "Puesto SIA", "PUESTO_RH": "Puesto en RH",
            "ALCANCE": "Alcance", "MODO": "Modo de acceso", "RFC": "R.F.C.", "ALTA": "Fecha de Alta",
            "BAJA": "Fecha de Baja", "PODER": "Poder Notarial"}
-# Opciones de «Separar por» en el listado completo -> columna del listado
-SEPARAR = {"Sin separar": None, "Unidad Operativa": "Unidad Operativa", "Rol del SIA": "Rol del SIA (perfil asignado)"}
 
 
 @st.cache_data(show_spinner="Preparando el tablero…")
@@ -664,24 +671,32 @@ def tabla_listado(d, alto=None) -> str:
             f'<tbody>{tr}</tbody></table></div>')
 
 
-def listado_html(vista, grupos, col_grupo):
-    """Listado completo con el buscador que filtra mientras se escribe (BUSCADOR_JS). Con grupos, cada uno es un
-    <details> que se despliega con un clic; al buscar, se ocultan los grupos sin coincidencias y se abren los demás."""
-    if grupos:
-        icono = "unidad" if col_grupo == "Unidad Operativa" else "rol"
-        cuerpo = ""
-        for g, dg in grupos:
-            act = int((dg["Estado"] == "Activo").sum())
-            txt = (f"{len(dg):,} {'usuario' if len(dg) == 1 else 'usuarios'} · "
-                   f"{act:,} {'activo' if act == 1 else 'activos'}")
-            color = (COLOR_UO if col_grupo == "Unidad Operativa" else COLOR_ROL).get(str(g), T["tenue"])
-            cuerpo += (f'<details class="grupo-det" style="--g:{color}"><summary><span class="ico">{svg(icono, 16)}</span>'
-                       f'<i class="gbola"></i>'
-                       f'<b>{escape(str(g))}</b><span class="gcuenta" data-n="{len(dg):,}" data-txt="{txt}">{txt}</span>'
-                       f'<span class="flecha">{svg("flecha", 16)}</span></summary>'
-                       f'{tabla_listado(dg, alto=420)}</details>')
-    else:
-        cuerpo = tabla_listado(vista, alto=560)
+def grupos_html(d, niveles, sub=False) -> str:
+    """Un <details> por valor del primer nivel (de más a menos usuarios); si hay otro nivel, cada grupo trae
+    dentro sus subgrupos, también desplegables. El último nivel muestra la tabla."""
+    col, resto = niveles[0], niveles[1:]
+    es_uo = col == "Unidad Operativa"
+    html = ""
+    for g in d[col].value_counts().index:
+        dg = d[d[col] == g]
+        act = int((dg["Estado"] == "Activo").sum())
+        txt = (f"{len(dg):,} {'usuario' if len(dg) == 1 else 'usuarios'} · "
+               f"{act:,} {'activo' if act == 1 else 'activos'}")
+        color = (COLOR_UO if es_uo else COLOR_ROL).get(str(g), T["tenue"])
+        dentro = (f'<div class="subgrupos">{grupos_html(dg, resto, sub=True)}</div>' if resto
+                  else tabla_listado(dg, alto=420))
+        html += (f'<details class="grupo-det{" sub" if sub else ""}" style="--g:{color}"><summary>'
+                 f'<span class="ico">{svg("unidad" if es_uo else "rol", 16)}</span><i class="gbola"></i>'
+                 f'<b>{escape(str(g))}</b><span class="gcuenta" data-n="{len(dg):,}" data-txt="{txt}">{txt}</span>'
+                 f'<span class="flecha">{svg("flecha", 16)}</span></summary>{dentro}</details>')
+    return html
+
+
+def listado_html(vista, niveles):
+    """Listado completo con el buscador que filtra mientras se escribe (BUSCADOR_JS). Con niveles (unidad operativa,
+    rol o ambos), los usuarios van en grupos que se despliegan con un clic; al buscar, se ocultan los grupos sin
+    coincidencias y se abren los demás."""
+    cuerpo = grupos_html(vista, niveles) if niveles else tabla_listado(vista, alto=560)
     md(f'<div class="buscable listado" data-total="{len(vista):,}">'
        f'{buscador("Buscar nombre, ID, RFC, área, puesto…")}{cuerpo}'
        f'<div class="vacio lb-mas" hidden>Sin coincidencias.</div></div>')
@@ -1049,21 +1064,27 @@ with tarjeta("Listado completo de usuarios", "completo",
              f"{', '.join(f_uo) if f_uo else 'Todas las unidades operativas'} · "
              f"{', '.join(f_rol) if f_rol else 'todos los roles'} · {f_estado.lower()}",
              extra=[f"{len(completo):,} usuarios", f"{len(completo.columns)} columnas"]):
-    st.session_state.setdefault("separar", "Sin separar")
-    with st.container(key="sep_box", width=480):
-        separar = st.segmented_control("Separar por", list(SEPARAR), key="separar", width="stretch") or "Sin separar"
+    # «Separar por» como lista de casillas: unidad operativa, rol del SIA o ambas (unidad primero y dentro, sus roles)
+    with st.container(key="sep_box", horizontal=True, gap="medium", vertical_alignment="center"):
+        md('<div class="sep-titulo">Separar por</div>')
+        sep_uo = st.checkbox("Unidad operativa", key="sep_uo")
+        sep_rol = st.checkbox("Rol del SIA", key="sep_rol")
+    niveles = [c for c, si in [("Unidad Operativa", sep_uo), ("Rol del SIA (perfil asignado)", sep_rol)] if si]
     vista = completo
-    col_grupo = SEPARAR.get(separar)
-    grupos = []
+    col_grupo = niveles[0] if niveles else None
+    grupos = [(g, vista[vista[col_grupo] == g]) for g in vista[col_grupo].value_counts().index] if col_grupo else []
     if completo.empty:
         md('<div class="lb-mas">Con estos filtros no hay usuarios.</div>')
     else:
-        if col_grupo:
-            # De más a menos usuarios; cada grupo es un renglón que se despliega con un clic
-            grupos = [(g, vista[vista[col_grupo] == g]) for g in vista[col_grupo].value_counts().index]
-            guia(f"Separado por <b>{separar.lower()}</b>: {len(grupos):,} grupos. Haz clic en uno para desplegar sus "
-                 f"usuarios; al buscar se abren solos los grupos con coincidencias. El Excel trae una hoja por grupo.")
-        listado_html(vista, grupos, col_grupo)
+        if len(niveles) == 2:
+            guia(f"Separado por <b>unidad operativa</b> ({len(grupos):,}) y, dentro de cada una, por <b>rol del SIA</b>. "
+                 f"Haz clic en una unidad para ver sus roles y en un rol para ver sus usuarios; al buscar se abren solos "
+                 f"los grupos con coincidencias. El Excel trae una hoja por unidad operativa.")
+        elif niveles:
+            nombre = "unidad operativa" if sep_uo else "rol del SIA"
+            guia(f"Separado por <b>{nombre}</b>: {len(grupos):,} grupos. Haz clic en uno para desplegar sus usuarios; "
+                 f"al buscar se abren solos los grupos con coincidencias. El Excel trae una hoja por grupo.")
+        listado_html(vista, niveles)
 
     archivo = io.BytesIO()
     with pd.ExcelWriter(archivo, engine="openpyxl") as xw:
