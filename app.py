@@ -368,12 +368,13 @@ div[class*="st-key-sel_bar"] button:hover { border-color: var(--acento) !importa
 div[class*="st-key-sel_bar"] button * { color: inherit !important; }
 
 /* Listado completo: buscador dinámico, primera columna fija y grupos que se despliegan */
-/* Casillas «Separar por» */
-.st-key-sep_box { flex-wrap: wrap; row-gap: 4px; padding: 8px 12px !important; background: var(--sutil);
-  border: 1px solid var(--borde); border-radius: 10px; width: fit-content !important; }
-.st-key-sep_box .sep-titulo { font-size: .75rem; font-weight: 600; color: var(--tenue); letter-spacing: .04em; }
-.st-key-sep_box [data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
-.st-key-sep_box [data-testid="stCheckbox"] p { font-weight: 600; color: var(--texto) !important; }
+/* «Separar por» y la opción «Una unidad operativa» */
+.st-key-sep_box [data-testid="stWidgetLabel"] p, .st-key-una_box [data-testid="stWidgetLabel"] p {
+  font-size: .75rem !important; font-weight: 600 !important; color: var(--tenue) !important; letter-spacing: .04em; }
+.st-key-una_box { background: var(--sutil); border: 1px solid var(--borde); border-left: 4px solid var(--acento);
+  border-radius: 10px; padding: 12px 16px !important; }
+.st-key-una_box [data-testid="stRadio"] p { color: var(--texto) !important; font-weight: 500; }
+.listado .sin-usuarios { margin: 0 14px 12px 14px; font-style: italic; }
 /* Subgrupos (rol dentro de la unidad operativa) */
 details.grupo-det .subgrupos { padding: 2px 10px 6px 26px; }
 details.grupo-det.sub { margin-bottom: 6px; background: var(--sutil); }
@@ -671,20 +672,21 @@ def tabla_listado(d, alto=None) -> str:
             f'<tbody>{tr}</tbody></table></div>')
 
 
-def grupos_html(d, niveles, sub=False) -> str:
+def grupos_html(d, niveles, sub=False, orden=None) -> str:
     """Un <details> por valor del primer nivel (de más a menos usuarios); si hay otro nivel, cada grupo trae
     dentro sus subgrupos, también desplegables. El último nivel muestra la tabla."""
     col, resto = niveles[0], niveles[1:]
     es_uo = col == "Unidad Operativa"
     html = ""
-    for g in d[col].value_counts().index:
+    for g in (orden or d[col].value_counts().index):
         dg = d[d[col] == g]
         act = int((dg["Estado"] == "Activo").sum())
         txt = (f"{len(dg):,} {'usuario' if len(dg) == 1 else 'usuarios'} · "
                f"{act:,} {'activo' if act == 1 else 'activos'}")
         color = (COLOR_UO if es_uo else COLOR_ROL).get(str(g), T["tenue"])
         dentro = (f'<div class="subgrupos">{grupos_html(dg, resto, sub=True)}</div>' if resto
-                  else tabla_listado(dg, alto=420))
+                  else tabla_listado(dg, alto=420) if len(dg)
+                  else '<div class="lb-mas sin-usuarios">Sin usuarios con este rol en esta unidad.</div>')
         html += (f'<details class="grupo-det{" sub" if sub else ""}" style="--g:{color}"><summary>'
                  f'<span class="ico">{svg("unidad" if es_uo else "rol", 16)}</span><i class="gbola"></i>'
                  f'<b>{escape(str(g))}</b><span class="gcuenta" data-n="{len(dg):,}" data-txt="{txt}">{txt}</span>'
@@ -692,11 +694,11 @@ def grupos_html(d, niveles, sub=False) -> str:
     return html
 
 
-def listado_html(vista, niveles):
+def listado_html(vista, niveles, orden=None):
     """Listado completo con el buscador que filtra mientras se escribe (BUSCADOR_JS). Con niveles (unidad operativa,
     rol o ambos), los usuarios van en grupos que se despliegan con un clic; al buscar, se ocultan los grupos sin
     coincidencias y se abren los demás."""
-    cuerpo = grupos_html(vista, niveles) if niveles else tabla_listado(vista, alto=560)
+    cuerpo = grupos_html(vista, niveles, orden=orden) if niveles else tabla_listado(vista, alto=560)
     md(f'<div class="buscable listado" data-total="{len(vista):,}">'
        f'{buscador("Buscar nombre, ID, RFC, área, puesto…")}{cuerpo}'
        f'<div class="vacio lb-mas" hidden>Sin coincidencias.</div></div>')
@@ -1064,27 +1066,61 @@ with tarjeta("Listado completo de usuarios", "completo",
              f"{', '.join(f_uo) if f_uo else 'Todas las unidades operativas'} · "
              f"{', '.join(f_rol) if f_rol else 'todos los roles'} · {f_estado.lower()}",
              extra=[f"{len(completo):,} usuarios", f"{len(completo.columns)} columnas"]):
-    # «Separar por» como lista de casillas: unidad operativa, rol del SIA o ambas (unidad primero y dentro, sus roles)
-    with st.container(key="sep_box", horizontal=True, gap="medium", vertical_alignment="center"):
-        md('<div class="sep-titulo">Separar por</div>')
-        sep_uo = st.checkbox("Unidad operativa", key="sep_uo")
-        sep_rol = st.checkbox("Rol del SIA", key="sep_rol")
-    niveles = [c for c, si in [("Unidad Operativa", sep_uo), ("Rol del SIA (perfil asignado)", sep_rol)] if si]
+    # «Separar por»: cuatro botones. Los tres primeros como antes; el 4º («Una unidad operativa») pide elegir la
+    # unidad y luego pregunta si se separan sus usuarios por rol (de los 7 roles del SIA)
+    COL_ROL = "Rol del SIA (perfil asignado)"
+    OPCIONES_SEP = ["Sin separar", "Unidad Operativa", "Rol del SIA", "Una unidad operativa"]
+    if st.session_state.get("separar") not in OPCIONES_SEP:
+        st.session_state["separar"] = "Sin separar"
+    with st.container(key="sep_box", width=700):
+        separar = st.segmented_control("Separar por", OPCIONES_SEP, key="separar", width="stretch") or "Sin separar"
     vista = completo
+    niveles, orden, uo_sel, roles_sel, por_rol = [], None, None, [], pd.Series(dtype=int)
+    if separar == "Unidad Operativa":
+        niveles = ["Unidad Operativa"]
+    elif separar == "Rol del SIA":
+        niveles = [COL_ROL]
+    elif separar == "Una unidad operativa" and not completo.empty:
+        uos = completo["Unidad Operativa"].value_counts()
+        with st.container(key="una_box"):
+            uo_sel = st.selectbox(
+                "1 · ¿Qué unidad operativa?", list(uos.index), index=None, key="una_uo",
+                placeholder="Elige una unidad operativa…", format_func=lambda u: f"{u}  ·  {uos[u]:,} usuarios")
+            if uo_sel:
+                vista = completo[completo["Unidad Operativa"] == uo_sel]
+                por_rol = vista[COL_ROL].value_counts()
+                roles = list(COLOR_ROL)   # los 7 roles del SIA, siempre en el mismo orden
+                respuesta = st.radio("2 · ¿Separar sus usuarios por rol?", ["No, ver toda la unidad junta",
+                                                                             "Sí, separar por rol"],
+                                     key="una_sep", horizontal=True)
+                if respuesta.startswith("Sí"):
+                    # Una selección por unidad: al cambiar de unidad se marcan de nuevo los roles que sí tiene
+                    roles_sel = st.pills(
+                        f"3 · ¿Qué roles? Están los {len(roles)} roles del SIA; vienen marcados los que tiene esta unidad",
+                        roles, selection_mode="multi", key=f"una_roles_{uo_sel}",
+                        default=[r for r in roles if por_rol.get(r, 0)],
+                        format_func=lambda r: f"{r} · {por_rol.get(r, 0):,}") or []
+                    if roles_sel:
+                        niveles, orden = [COL_ROL], roles_sel
+                        vista = vista[vista[COL_ROL].isin(roles_sel)]
     col_grupo = niveles[0] if niveles else None
-    grupos = [(g, vista[vista[col_grupo] == g]) for g in vista[col_grupo].value_counts().index] if col_grupo else []
+    grupos = ([(g, vista[vista[col_grupo] == g]) for g in (orden or vista[col_grupo].value_counts().index)]
+              if col_grupo else [])
     if completo.empty:
         md('<div class="lb-mas">Con estos filtros no hay usuarios.</div>')
+    elif separar == "Una unidad operativa" and not uo_sel:
+        guia("Elige arriba una <b>unidad operativa</b>; después te pregunto si quieres separar sus usuarios por rol.")
     else:
-        if len(niveles) == 2:
-            guia(f"Separado por <b>unidad operativa</b> ({len(grupos):,}) y, dentro de cada una, por <b>rol del SIA</b>. "
-                 f"Haz clic en una unidad para ver sus roles y en un rol para ver sus usuarios; al buscar se abren solos "
-                 f"los grupos con coincidencias. El Excel trae una hoja por unidad operativa.")
+        if uo_sel:
+            vacios = [r for r in roles_sel if not por_rol.get(r, 0)]
+            guia(f"<b>{escape(uo_sel)}</b> · {len(vista):,} usuarios"
+                 + (f" separados en {len(roles_sel):,} {'rol' if len(roles_sel) == 1 else 'roles'}; haz clic en uno "
+                    f"para ver sus usuarios. El Excel trae una hoja por rol." if roles_sel else " en una sola tabla.")
+                 + (f" Sin usuarios en: <b>{escape(', '.join(vacios))}</b>." if vacios else ""))
         elif niveles:
-            nombre = "unidad operativa" if sep_uo else "rol del SIA"
-            guia(f"Separado por <b>{nombre}</b>: {len(grupos):,} grupos. Haz clic en uno para desplegar sus usuarios; "
-                 f"al buscar se abren solos los grupos con coincidencias. El Excel trae una hoja por grupo.")
-        listado_html(vista, niveles)
+            guia(f"Separado por <b>{separar.lower()}</b>: {len(grupos):,} grupos. Haz clic en uno para desplegar sus "
+                 f"usuarios; al buscar se abren solos los grupos con coincidencias. El Excel trae una hoja por grupo.")
+        listado_html(vista, niveles, orden)
 
     archivo = io.BytesIO()
     with pd.ExcelWriter(archivo, engine="openpyxl") as xw:
